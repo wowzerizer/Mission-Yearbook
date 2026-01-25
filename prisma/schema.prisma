@@ -1,0 +1,135 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  profile       Profile?
+  sentMessages  Message[] @relation("SentMessages")
+  receivedMessages Message[] @relation("ReceivedMessages")
+  conversations ConversationParticipant[]
+}
+
+model Profile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  firstName       String
+  lastName        String
+  maidenName      String?
+  preferredName   String?
+  photoUrl        String?
+  bio             String?
+
+  missionId       String?
+  mission         Mission? @relation(fields: [missionId], references: [id])
+
+  startDate       DateTime?
+  endDate         DateTime?
+
+  // Contact info (optional, for connecting)
+  currentCity     String?
+  currentState    String?
+  currentCountry  String?
+  linkedIn        String?
+  facebook        String?
+  instagram       String?
+
+  isPublic        Boolean  @default(true)
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  serviceAreas    ServiceArea[]
+}
+
+model Mission {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  country     String
+  language    String?
+  createdAt   DateTime  @default(now())
+
+  areas       MissionArea[]
+  profiles    Profile[]
+}
+
+model MissionArea {
+  id          String   @id @default(cuid())
+  name        String
+  city        String?
+  region      String?
+  missionId   String
+  mission     Mission  @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  serviceAreas ServiceArea[]
+
+  @@unique([name, missionId])
+}
+
+model ServiceArea {
+  id            String      @id @default(cuid())
+  profileId     String
+  profile       Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  missionAreaId String
+  missionArea   MissionArea @relation(fields: [missionAreaId], references: [id], onDelete: Cascade)
+
+  startDate     DateTime?
+  endDate       DateTime?
+  position      String?     // e.g., "Missionary", "Zone Leader", "AP", "Sister Training Leader"
+
+  createdAt     DateTime    @default(now())
+
+  @@unique([profileId, missionAreaId])
+}
+
+model Conversation {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  participants ConversationParticipant[]
+  messages     Message[]
+}
+
+model ConversationParticipant {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  lastReadAt     DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@unique([conversationId, userId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  content        String
+
+  senderId       String
+  sender         User         @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+
+  receiverId     String
+  receiver       User         @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  isRead         Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+}
