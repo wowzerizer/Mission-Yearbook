@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import { db } from '@/lib/db';
+import { prisma } from '@/lib/db';
 import { z } from 'zod';
 
 const registerSchema = z.object({
@@ -27,7 +27,10 @@ export async function POST(request: NextRequest) {
     const { email, password } = validation.data;
 
     // Check if user already exists
-    const existingUser = db.users.findByEmail(email);
+    const existingUser = await prisma.user.findUnique({
+      where: { email: email.toLowerCase() },
+    });
+
     if (existingUser) {
       return NextResponse.json(
         { error: 'An account with this email already exists' },
@@ -39,9 +42,11 @@ export async function POST(request: NextRequest) {
     const hashedPassword = await bcrypt.hash(password, 12);
 
     // Create user
-    const user = db.users.create({
-      email,
-      password: hashedPassword,
+    const user = await prisma.user.create({
+      data: {
+        email: email.toLowerCase(),
+        password: hashedPassword,
+      },
     });
 
     return NextResponse.json(

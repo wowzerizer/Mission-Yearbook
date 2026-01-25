@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { db } from '@/lib/db';
+import { prisma } from '@/lib/db';
 
 export async function POST(request: NextRequest) {
   try {
@@ -25,35 +25,51 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Message cannot be empty' }, { status: 400 });
     }
 
-    // Get conversation
-    const conversation = db.conversations.findById(conversationId);
+    // Get conversation with participants
+    const conversation = await prisma.conversation.findUnique({
+      where: { id: conversationId },
+      include: {
+        participants: true,
+      },
+    });
 
     if (!conversation) {
       return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
     }
 
     // Check if user is participant
-    if (!conversation.participantIds.includes(session.user.id)) {
+    const isParticipant = conversation.participants.some(
+      (p) => p.userId === session.user.id
+    );
+
+    if (!isParticipant) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
     // Get receiver ID
-    const receiverId = conversation.participantIds.find((id) => id !== session.user.id);
+    const receiverParticipant = conversation.participants.find(
+      (p) => p.userId !== session.user.id
+    );
 
-    if (!receiverId) {
+    if (!receiverParticipant) {
       return NextResponse.json({ error: 'Recipient not found' }, { status: 400 });
     }
 
-    // Create message
-    const message = db.messages.create({
-      content: content.trim(),
-      senderId: session.user.id,
-      receiverId,
-      conversationId,
-    });
-
-    // Update conversation timestamp
-    db.conversations.update(conversationId, {});
+    // Create message and update conversation timestamp
+    const [message] = await prisma.$transaction([
+      prisma.message.create({
+        data: {
+          content: content.trim(),
+          senderId: session.user.id,
+          receiverId: receiverParticipant.userId,
+          conversationId,
+        },
+      }),
+      prisma.conversation.update({
+        where: { id: conversationId },
+        data: { updatedAt: new Date() },
+      }),
+    ]);
 
     return NextResponse.json(
       {

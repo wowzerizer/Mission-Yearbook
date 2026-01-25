@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { db } from '@/lib/db';
+import { prisma } from '@/lib/db';
 
 export async function GET(
   request: NextRequest,
@@ -16,41 +16,75 @@ export async function GET(
 
     const { id } = await params;
 
-    const conversation = db.conversations.findById(id);
+    const conversation = await prisma.conversation.findUnique({
+      where: { id },
+      include: {
+        participants: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                email: true,
+                profile: {
+                  select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    preferredName: true,
+                    photoUrl: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
 
     if (!conversation) {
       return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
     }
 
     // Check if user is participant
-    if (!conversation.participantIds.includes(session.user.id)) {
+    const isParticipant = conversation.participants.some(
+      (p) => p.userId === session.user.id
+    );
+
+    if (!isParticipant) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
     // Get messages
-    const messages = db.messages.findByConversationId(id);
+    const messages = await prisma.message.findMany({
+      where: { conversationId: id },
+      orderBy: { createdAt: 'asc' },
+    });
 
     // Mark messages as read
-    db.messages.markConversationAsRead(id, session.user.id);
+    await prisma.message.updateMany({
+      where: {
+        conversationId: id,
+        receiverId: session.user.id,
+        isRead: false,
+      },
+      data: { isRead: true },
+    });
 
     // Get other participant details
-    const otherUserId = conversation.participantIds.find((pid) => pid !== session.user.id);
-    const otherUser = otherUserId ? db.users.findById(otherUserId) : null;
-    const otherProfile = otherUserId ? db.profiles.findByUserId(otherUserId) : null;
+    const otherParticipant = conversation.participants.find(
+      (p) => p.userId !== session.user.id
+    );
+    const otherUser = otherParticipant?.user;
 
     return NextResponse.json({
       conversation: {
-        ...conversation,
-        otherUser: otherUser ? { id: otherUser.id, email: otherUser.email } : null,
-        otherProfile: otherProfile
-          ? {
-              id: otherProfile.id,
-              firstName: otherProfile.firstName,
-              lastName: otherProfile.lastName,
-              preferredName: otherProfile.preferredName,
-              photoUrl: otherProfile.photoUrl,
-            }
+        id: conversation.id,
+        createdAt: conversation.createdAt,
+        updatedAt: conversation.updatedAt,
+        otherUser: otherUser
+          ? { id: otherUser.id, email: otherUser.email }
           : null,
+        otherProfile: otherUser?.profile || null,
       },
       messages: messages.map((m) => ({
         ...m,

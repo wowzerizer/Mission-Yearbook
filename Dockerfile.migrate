@@ -1,0 +1,21 @@
+# Migration and seed container
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Install dependencies for Prisma
+RUN apk add --no-cache libc6-compat openssl
+
+# Copy package files
+COPY package.json package-lock.json ./
+COPY prisma ./prisma/
+COPY scripts ./scripts/
+
+# Install dependencies
+RUN npm ci
+
+# Generate Prisma client
+RUN npx prisma generate
+
+# Run migrations and seed
+CMD ["sh", "-c", "npx prisma db push --accept-data-loss && node scripts/seed-prisma.js"]

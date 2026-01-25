@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { prisma } from '@/lib/db';
 
 export async function GET(
   request: NextRequest,
@@ -8,13 +8,18 @@ export async function GET(
   try {
     const { id } = await params;
 
-    const mission = db.missions.findById(id);
+    const mission = await prisma.mission.findUnique({
+      where: { id },
+    });
+
     if (!mission) {
       return NextResponse.json({ error: 'Mission not found' }, { status: 404 });
     }
 
-    const areas = db.missionAreas.findByMissionId(id);
-    areas.sort((a, b) => a.name.localeCompare(b.name));
+    const areas = await prisma.missionArea.findMany({
+      where: { missionId: id },
+      orderBy: { name: 'asc' },
+    });
 
     return NextResponse.json({ areas });
   } catch (error) {
@@ -36,25 +41,32 @@ export async function POST(
       return NextResponse.json({ error: 'Name is required' }, { status: 400 });
     }
 
-    const mission = db.missions.findById(id);
+    const mission = await prisma.mission.findUnique({
+      where: { id },
+    });
+
     if (!mission) {
       return NextResponse.json({ error: 'Mission not found' }, { status: 404 });
     }
 
-    // Check if area already exists for this mission
-    const existingAreas = db.missionAreas.findByMissionId(id);
-    const existing = existingAreas.find(
-      (a) => a.name.toLowerCase() === name.toLowerCase()
-    );
+    // Check if area already exists for this mission (using unique constraint)
+    const existing = await prisma.missionArea.findUnique({
+      where: {
+        name_missionId: { name, missionId: id },
+      },
+    });
+
     if (existing) {
       return NextResponse.json({ area: existing });
     }
 
-    const area = db.missionAreas.create({
-      name,
-      city,
-      region,
-      missionId: id,
+    const area = await prisma.missionArea.create({
+      data: {
+        name,
+        city,
+        region,
+        missionId: id,
+      },
     });
 
     return NextResponse.json({ area }, { status: 201 });

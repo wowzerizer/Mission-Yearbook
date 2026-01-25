@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -38,7 +38,6 @@ model Profile {
   startDate       DateTime?
   endDate         DateTime?
 
-  // Contact info (optional, for connecting)
   currentCity     String?
   currentState    String?
   currentCountry  String?
@@ -52,6 +51,9 @@ model Profile {
   updatedAt       DateTime @updatedAt
 
   serviceAreas    ServiceArea[]
+
+  @@index([missionId])
+  @@index([isPublic])
 }
 
 model Mission {
@@ -63,6 +65,8 @@ model Mission {
 
   areas       MissionArea[]
   profiles    Profile[]
+
+  @@index([country])
 }
 
 model MissionArea {
@@ -77,6 +81,7 @@ model MissionArea {
   serviceAreas ServiceArea[]
 
   @@unique([name, missionId])
+  @@index([missionId])
 }
 
 model ServiceArea {
@@ -88,11 +93,13 @@ model ServiceArea {
 
   startDate     DateTime?
   endDate       DateTime?
-  position      String?     // e.g., "Missionary", "Zone Leader", "AP", "Sister Training Leader"
+  position      String?
 
   createdAt     DateTime    @default(now())
 
   @@unique([profileId, missionAreaId])
+  @@index([profileId])
+  @@index([missionAreaId])
 }
 
 model Conversation {
@@ -115,6 +122,8 @@ model ConversationParticipant {
   createdAt      DateTime     @default(now())
 
   @@unique([conversationId, userId])
+  @@index([userId])
+  @@index([conversationId])
 }
 
 model Message {
@@ -132,4 +141,8 @@ model Message {
 
   isRead         Boolean      @default(false)
   createdAt      DateTime     @default(now())
+
+  @@index([conversationId])
+  @@index([senderId])
+  @@index([receiverId])
 }

@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Next.js build
+.next/
+out/
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Env files
+.env
+.env*.local
+
+# Documentation
+README.md
+*.md
+
+# Docker files (avoid recursion)
+Dockerfile*
+docker-compose*.yml
+
+# Old data
+data/
+
+# Misc
+.DS_Store
+*.pem
+coverage/

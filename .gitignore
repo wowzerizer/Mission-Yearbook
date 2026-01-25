@@ -41,6 +41,9 @@ next-env.d.ts
 *.swp
 *.swo
 
-# Prisma (not used but keeping for reference)
+# Prisma
 prisma/dev.db
 prisma/dev.db-journal
+
+# Old JSON data (now using PostgreSQL)
+data/

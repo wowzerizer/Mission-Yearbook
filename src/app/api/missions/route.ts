@@ -1,24 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { prisma } from '@/lib/db';
 
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const search = searchParams.get('search');
 
-    let missions = db.missions.findAll();
-
-    if (search) {
-      const searchLower = search.toLowerCase();
-      missions = missions.filter(
-        (m) =>
-          m.name.toLowerCase().includes(searchLower) ||
-          m.country.toLowerCase().includes(searchLower)
-      );
-    }
-
-    // Sort alphabetically by name
-    missions.sort((a, b) => a.name.localeCompare(b.name));
+    const missions = await prisma.mission.findMany({
+      where: search
+        ? {
+            OR: [
+              { name: { contains: search, mode: 'insensitive' } },
+              { country: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : undefined,
+      orderBy: { name: 'asc' },
+    });
 
     return NextResponse.json({ missions });
   } catch (error) {
@@ -40,12 +38,17 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if mission already exists
-    const existing = db.missions.findByName(name);
+    const existing = await prisma.mission.findUnique({
+      where: { name },
+    });
+
     if (existing) {
       return NextResponse.json({ mission: existing });
     }
 
-    const mission = db.missions.create({ name, country, language });
+    const mission = await prisma.mission.create({
+      data: { name, country, language },
+    });
 
     return NextResponse.json({ mission }, { status: 201 });
   } catch (error) {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { db } from '@/lib/db';
+import { prisma } from '@/lib/db';
 
 export async function GET() {
   try {
@@ -11,19 +11,20 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const profile = db.profiles.findByUserId(session.user.id);
+    const profile = await prisma.profile.findUnique({
+      where: { userId: session.user.id },
+    });
 
     if (!profile) {
       return NextResponse.json({ serviceAreas: [] });
     }
 
-    const serviceAreas = db.serviceAreas.findByProfileId(profile.id);
-    const serviceAreasWithDetails = serviceAreas.map((sa) => {
-      const missionArea = db.missionAreas.findById(sa.missionAreaId);
-      return { ...sa, missionArea };
+    const serviceAreas = await prisma.serviceArea.findMany({
+      where: { profileId: profile.id },
+      include: { missionArea: true },
     });
 
-    return NextResponse.json({ serviceAreas: serviceAreasWithDetails });
+    return NextResponse.json({ serviceAreas });
   } catch (error) {
     console.error('Get service areas error:', error);
     return NextResponse.json({ error: 'Failed to get service areas' }, { status: 500 });
@@ -38,7 +39,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const profile = db.profiles.findByUserId(session.user.id);
+    const profile = await prisma.profile.findUnique({
+      where: { userId: session.user.id },
+    });
 
     if (!profile) {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
@@ -55,8 +58,15 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if already exists
-    const existingAreas = db.serviceAreas.findByProfileId(profile.id);
-    const existing = existingAreas.find((sa) => sa.missionAreaId === missionAreaId);
+    const existing = await prisma.serviceArea.findUnique({
+      where: {
+        profileId_missionAreaId: {
+          profileId: profile.id,
+          missionAreaId,
+        },
+      },
+    });
+
     if (existing) {
       return NextResponse.json(
         { error: 'This service area already exists' },
@@ -64,20 +74,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const serviceArea = db.serviceAreas.create({
-      profileId: profile.id,
-      missionAreaId,
-      startDate,
-      endDate,
-      position,
+    const serviceArea = await prisma.serviceArea.create({
+      data: {
+        profileId: profile.id,
+        missionAreaId,
+        startDate: startDate ? new Date(startDate) : null,
+        endDate: endDate ? new Date(endDate) : null,
+        position,
+      },
+      include: { missionArea: true },
     });
 
-    const missionArea = db.missionAreas.findById(missionAreaId);
-
-    return NextResponse.json(
-      { serviceArea: { ...serviceArea, missionArea } },
-      { status: 201 }
-    );
+    return NextResponse.json({ serviceArea }, { status: 201 });
   } catch (error) {
     console.error('Create service area error:', error);
     return NextResponse.json({ error: 'Failed to create service area' }, { status: 500 });
@@ -92,7 +100,9 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const profile = db.profiles.findByUserId(session.user.id);
+    const profile = await prisma.profile.findUnique({
+      where: { userId: session.user.id },
+    });
 
     if (!profile) {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
@@ -106,14 +116,20 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Verify ownership
-    const serviceAreas = db.serviceAreas.findByProfileId(profile.id);
-    const serviceArea = serviceAreas.find((sa) => sa.id === serviceAreaId);
+    const serviceArea = await prisma.serviceArea.findFirst({
+      where: {
+        id: serviceAreaId,
+        profileId: profile.id,
+      },
+    });
 
     if (!serviceArea) {
       return NextResponse.json({ error: 'Service area not found' }, { status: 404 });
     }
 
-    db.serviceAreas.delete(serviceAreaId);
+    await prisma.serviceArea.delete({
+      where: { id: serviceAreaId },
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {

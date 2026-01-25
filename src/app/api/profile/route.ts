@@ -1,25 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { db } from '@/lib/db';
+import { prisma } from '@/lib/db';
 import { z } from 'zod';
 
 const profileSchema = z.object({
   firstName: z.string().min(1, 'First name is required'),
   lastName: z.string().min(1, 'Last name is required'),
-  maidenName: z.string().optional(),
-  preferredName: z.string().optional(),
-  photoUrl: z.string().optional(),
-  bio: z.string().optional(),
-  missionId: z.string().optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
-  currentCity: z.string().optional(),
-  currentState: z.string().optional(),
-  currentCountry: z.string().optional(),
-  linkedIn: z.string().optional(),
-  facebook: z.string().optional(),
-  instagram: z.string().optional(),
+  maidenName: z.string().optional().nullable(),
+  preferredName: z.string().optional().nullable(),
+  photoUrl: z.string().optional().nullable(),
+  bio: z.string().optional().nullable(),
+  missionId: z.string().optional().nullable(),
+  startDate: z.string().optional().nullable(),
+  endDate: z.string().optional().nullable(),
+  currentCity: z.string().optional().nullable(),
+  currentState: z.string().optional().nullable(),
+  currentCountry: z.string().optional().nullable(),
+  linkedIn: z.string().optional().nullable(),
+  facebook: z.string().optional().nullable(),
+  instagram: z.string().optional().nullable(),
   isPublic: z.boolean().default(true),
 });
 
@@ -31,32 +31,23 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const profile = db.profiles.findByUserId(session.user.id);
+    const profile = await prisma.profile.findUnique({
+      where: { userId: session.user.id },
+      include: {
+        mission: true,
+        serviceAreas: {
+          include: {
+            missionArea: true,
+          },
+        },
+      },
+    });
 
     if (!profile) {
       return NextResponse.json({ profile: null });
     }
 
-    // Get mission details if exists
-    let mission = null;
-    if (profile.missionId) {
-      mission = db.missions.findById(profile.missionId);
-    }
-
-    // Get service areas
-    const serviceAreas = db.serviceAreas.findByProfileId(profile.id);
-    const serviceAreasWithDetails = serviceAreas.map(sa => {
-      const missionArea = db.missionAreas.findById(sa.missionAreaId);
-      return { ...sa, missionArea };
-    });
-
-    return NextResponse.json({
-      profile: {
-        ...profile,
-        mission,
-        serviceAreas: serviceAreasWithDetails,
-      },
-    });
+    return NextResponse.json({ profile });
   } catch (error) {
     console.error('Get profile error:', error);
     return NextResponse.json({ error: 'Failed to get profile' }, { status: 500 });
@@ -81,7 +72,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const existingProfile = db.profiles.findByUserId(session.user.id);
+    const existingProfile = await prisma.profile.findUnique({
+      where: { userId: session.user.id },
+    });
 
     if (existingProfile) {
       return NextResponse.json(
@@ -90,10 +83,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const profile = db.profiles.create({
-      userId: session.user.id,
-      ...validation.data,
-      isPublic: validation.data.isPublic ?? true,
+    const { startDate, endDate, ...rest } = validation.data;
+
+    const profile = await prisma.profile.create({
+      data: {
+        userId: session.user.id,
+        ...rest,
+        startDate: startDate ? new Date(startDate) : null,
+        endDate: endDate ? new Date(endDate) : null,
+      },
+      include: {
+        mission: true,
+      },
     });
 
     return NextResponse.json({ profile }, { status: 201 });
@@ -121,13 +122,32 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const existingProfile = db.profiles.findByUserId(session.user.id);
+    const existingProfile = await prisma.profile.findUnique({
+      where: { userId: session.user.id },
+    });
 
     if (!existingProfile) {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
     }
 
-    const profile = db.profiles.update(existingProfile.id, validation.data);
+    const { startDate, endDate, ...rest } = validation.data;
+
+    const profile = await prisma.profile.update({
+      where: { id: existingProfile.id },
+      data: {
+        ...rest,
+        ...(startDate !== undefined && { startDate: startDate ? new Date(startDate) : null }),
+        ...(endDate !== undefined && { endDate: endDate ? new Date(endDate) : null }),
+      },
+      include: {
+        mission: true,
+        serviceAreas: {
+          include: {
+            missionArea: true,
+          },
+        },
+      },
+    });
 
     return NextResponse.json({ profile });
   } catch (error) {

@@ -1,7 +1,7 @@
 import { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
-import { db } from './db';
+import { prisma } from './db';
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -16,7 +16,9 @@ export const authOptions: NextAuthOptions = {
           throw new Error('Email and password are required');
         }
 
-        const user = db.users.findByEmail(credentials.email);
+        const user = await prisma.user.findUnique({
+          where: { email: credentials.email.toLowerCase() },
+        });
 
         if (!user) {
           throw new Error('No account found with this email');
